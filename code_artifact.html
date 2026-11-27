@@ -1,0 +1,1961 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>五子棋遊戲</title>
+  <style>
+    /* ==========================================================================
+       一、設計系統與蠟筆繪本風基礎變數（完全離線內建，不依賴外部字型或樣式）
+       ========================================================================== */
+    :root {
+      --bg-paper: #FAF6EE;
+      --bg-card: #FFFDF8;
+      --bg-tint-sage: #EEF4EC;
+      --bg-tint-warm: #F7EFE1;
+      --ink-charcoal: #3A3A3C;
+      --ink-brown: #7A5C43;
+      --ink-muted: #7C776E;
+      --accent-crimson: #C84B4B;
+      --accent-crimson-light: #FCEAEA;
+      --accent-sage: #8BA888;
+      --accent-sage-dark: #5E7D5B;
+      --accent-butter: #F6D88C;
+      --accent-butter-light: #FFF7DF;
+      --cream-stone: #FFFDF8;
+      --charcoal-stone: #3A3A3C;
+
+      /* 手繪不規則圓角 */
+      --radius-sketch-lg: 255px 15px 225px 15px / 15px 225px 15px 255px;
+      --radius-sketch-md: 185px 18px 195px 16px / 18px 195px 16px 185px;
+      --radius-sketch-sm: 120px 12px 130px 14px / 14px 130px 12px 120px;
+      --radius-pill: 999px 45px 999px 45px / 45px 999px 45px 999px;
+
+      /* 柔和圓潤系統字型堆疊 */
+      --font-storybook: "PingFang TC", "Hiragino Sans GB", "Microsoft JhengHei", "Noto Sans TC", "Chalkboard SE", "Comic Sans MS", system-ui, -apple-system, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    input {
+      user-select: text;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      min-height: 100dvh;
+      background-color: var(--bg-paper);
+      color: var(--ink-charcoal);
+      font-family: var(--font-storybook);
+      overflow-x: hidden;
+    }
+
+    /* 細膩水彩紙張紋理背景層（純內嵌 SVG Data URI，零外部請求） */
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0.42;
+      background-image:
+        radial-gradient(circle at 12% 18%, rgba(139, 168, 136, 0.16) 0%, transparent 38%),
+        radial-gradient(circle at 88% 82%, rgba(246, 216, 140, 0.22) 0%, transparent 42%),
+        radial-gradient(circle at 82% 14%, rgba(200, 75, 75, 0.08) 0%, transparent 32%),
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='paper'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='1 0 0 0 0.96  0 1 0 0 0.94  0 0 1 0 0.89  0 0 0 0.09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23paper)'/%3E%3C/svg%3E");
+    }
+
+    /* 四周手繪蠟筆森林與星光裝飾框 */
+    .storybook-frame {
+      position: relative;
+      z-index: 1;
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+    }
+
+    .corner-doodle {
+      position: fixed;
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0.78;
+    }
+    .corner-tl { top: 8px; left: 8px; width: 110px; height: 110px; }
+    .corner-tr { top: 8px; right: 8px; width: 110px; height: 110px; transform: scaleX(-1); }
+    .corner-bl { bottom: 8px; left: 8px; width: 120px; height: 90px; }
+    .corner-br { bottom: 8px; right: 8px; width: 120px; height: 90px; transform: scaleX(-1); }
+
+    @media (max-width: 640px) {
+      .corner-doodle { width: 72px; height: 72px; opacity: 0.55; }
+    }
+
+    /* ==========================================================================
+       二、通用繪本元件樣式（卡片、按鈕、輸入框）
+       ========================================================================== */
+    .sketch-card {
+      background: var(--bg-card);
+      border: 3px solid var(--ink-charcoal);
+      border-radius: var(--radius-sketch-lg);
+      box-shadow: 5px 6px 0px rgba(58, 58, 60, 0.16);
+      position: relative;
+    }
+
+    .sketch-btn {
+      font-family: var(--font-storybook);
+      font-weight: 700;
+      border: 2.5px solid var(--ink-charcoal);
+      border-radius: var(--radius-sketch-sm);
+      background: var(--bg-card);
+      color: var(--ink-charcoal);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 10px 16px;
+      font-size: 0.96rem;
+      box-shadow: 3px 3px 0px var(--ink-charcoal);
+      transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.14s ease, background-color 0.18s ease;
+    }
+
+    .sketch-btn:hover:not(:disabled) {
+      transform: translate(-1px, -2px);
+      box-shadow: 4px 5px 0px var(--ink-charcoal);
+    }
+
+    .sketch-btn:active:not(:disabled) {
+      transform: translate(2px, 2px);
+      box-shadow: 1px 1px 0px var(--ink-charcoal);
+    }
+
+    .sketch-btn:disabled {
+      opacity: 0.52;
+      cursor: not-allowed;
+      box-shadow: 2px 2px 0px rgba(58, 58, 60, 0.35);
+    }
+
+    .btn-primary-crimson {
+      background: var(--accent-crimson);
+      color: #FFFDF8;
+    }
+
+    .btn-primary-sage {
+      background: var(--accent-sage);
+      color: #FFFDF8;
+    }
+
+    .btn-butter {
+      background: var(--accent-butter);
+      color: var(--ink-charcoal);
+    }
+
+    .btn-ghost {
+      background: var(--bg-tint-warm);
+      padding: 7px 12px;
+      font-size: 0.88rem;
+    }
+
+    /* 頁面切換控制 */
+    .page-view {
+      width: 100%;
+      max-width: 1120px;
+      display: none;
+      animation: pageFadeIn 0.35s ease;
+    }
+
+    .page-view.active {
+      display: block;
+    }
+
+    @keyframes pageFadeIn {
+      from { opacity: 0; transform: translateY(10px) scale(0.99); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    /* ==========================================================================
+       三、頁面一：開局取名頁 (Title & Team Setup Page)
+       ========================================================================== */
+    .setup-container {
+      max-width: 620px;
+      margin: 0 auto;
+      padding: 26px 24px 28px;
+      text-align: center;
+    }
+
+    .storybook-badge {
+      display: inline-block;
+      background: var(--bg-tint-sage);
+      color: var(--accent-sage-dark);
+      border: 2px solid var(--ink-charcoal);
+      border-radius: var(--radius-pill);
+      padding: 4px 14px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      margin-bottom: 10px;
+      transform: rotate(-1.2deg);
+    }
+
+    .cover-title {
+      font-size: clamp(1.65rem, 4.5vw, 2.25rem);
+      margin: 4px 0 8px;
+      color: var(--ink-charcoal);
+      letter-spacing: 0.03em;
+      line-height: 1.3;
+    }
+
+    .cover-title span {
+      color: var(--accent-crimson);
+      position: relative;
+      display: inline-block;
+    }
+
+    .cover-illustration {
+      margin: 6px auto 14px;
+      display: flex;
+      justify-content: center;
+    }
+
+    .team-inputs-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin: 16px 0;
+      text-align: left;
+    }
+
+    @media (max-width: 560px) {
+      .team-inputs-grid {
+        grid-template-columns: 1fr;
+      }
+      .setup-container {
+        padding: 20px 16px 22px;
+      }
+    }
+
+    .team-setup-box {
+      padding: 14px;
+      border: 2.5px solid var(--ink-charcoal);
+      border-radius: var(--radius-sketch-md);
+      position: relative;
+    }
+
+    .team-setup-box.charcoal-box {
+      background: #F2EFE9;
+    }
+
+    .team-setup-box.cream-box {
+      background: #FFFBF0;
+    }
+
+    .team-label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 800;
+      font-size: 0.98rem;
+      margin-bottom: 8px;
+    }
+
+    .stone-icon-sm {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      border: 2.2px solid var(--ink-charcoal);
+      display: inline-block;
+      flex-shrink: 0;
+    }
+
+    .stone-icon-sm.black {
+      background: var(--charcoal-stone);
+      box-shadow: inset -3px -3px 0 rgba(255,255,255,0.18);
+    }
+
+    .stone-icon-sm.white {
+      background: var(--cream-stone);
+      box-shadow: inset -3px -3px 0 rgba(140,109,83,0.22);
+    }
+
+    .input-with-dice {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .sketch-input {
+      width: 100%;
+      font-family: var(--font-storybook);
+      font-size: 1rem;
+      font-weight: 700;
+      padding: 9px 12px;
+      border: 2px solid var(--ink-charcoal);
+      border-radius: var(--radius-sketch-sm);
+      background: #FFFFFF;
+      color: var(--ink-charcoal);
+      outline: none;
+      transition: box-shadow 0.15s ease, background-color 0.15s ease;
+    }
+
+    .sketch-input:focus {
+      background: var(--accent-butter-light);
+      box-shadow: 0 0 0 3px rgba(246, 216, 140, 0.65);
+    }
+
+    .dice-btn {
+      padding: 8px 10px;
+      font-size: 1.05rem;
+      flex-shrink: 0;
+      background: var(--accent-butter);
+    }
+
+    .rules-note-card {
+      background: var(--bg-tint-sage);
+      border: 2px dashed var(--ink-brown);
+      border-radius: var(--radius-sketch-md);
+      padding: 12px 14px;
+      margin: 14px 0 20px;
+      font-size: 0.9rem;
+      line-height: 1.55;
+      color: var(--ink-charcoal);
+    }
+
+    .rules-note-card strong {
+      color: var(--accent-crimson);
+    }
+
+    .start-adventure-btn {
+      width: 100%;
+      max-width: 320px;
+      padding: 14px 24px;
+      font-size: 1.15rem;
+      border-radius: var(--radius-pill);
+    }
+
+    /* ==========================================================================
+       四、頁面二：遊戲對戰頁 (Game Arena Page)
+       ========================================================================== */
+    .arena-wrapper {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      width: 100%;
+    }
+
+    /* 頂部狀態列 */
+    .top-navbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 14px;
+      background: var(--bg-card);
+      border: 2.5px solid var(--ink-charcoal);
+      border-radius: var(--radius-sketch-md);
+      box-shadow: 3px 4px 0 rgba(58, 58, 60, 0.14);
+    }
+
+    .nav-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .scoreboard-pill {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--bg-tint-warm);
+      border: 2px solid var(--ink-charcoal);
+      border-radius: var(--radius-pill);
+      padding: 5px 14px;
+      font-weight: 800;
+      font-size: 0.95rem;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .score-team {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .score-num {
+      display: inline-block;
+      min-width: 24px;
+      text-align: center;
+      background: var(--bg-card);
+      border: 1.8px solid var(--ink-charcoal);
+      border-radius: 10px;
+      padding: 1px 6px;
+      color: var(--accent-crimson);
+      font-size: 1rem;
+    }
+
+    .round-badge {
+      background: var(--accent-sage);
+      color: #FFFDF8;
+      border: 1.8px solid var(--ink-charcoal);
+      border-radius: 12px;
+      padding: 2px 9px;
+      font-size: 0.82rem;
+    }
+
+    /* 主對戰區：桌機左右雙欄、手機上下緊湊 */
+    .arena-main-grid {
+      display: grid;
+      grid-template-columns: minmax(300px, 1.15fr) minmax(290px, 0.85fr);
+      gap: 16px;
+      align-items: center;
+    }
+
+    @media (max-width: 860px) {
+      .arena-main-grid {
+        grid-template-columns: 1fr;
+        gap: 12px;
+      }
+    }
+
+    /* 左側棋盤容器 */
+    .board-stage {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      background: var(--bg-card);
+      border: 3px solid var(--ink-charcoal);
+      border-radius: var(--radius-sketch-lg);
+      box-shadow: 5px 6px 0 rgba(58, 58, 60, 0.16);
+      width: 100%;
+    }
+
+    .canvas-aspect-box {
+      width: 100%;
+      max-width: min(560px, 74vh);
+      aspect-ratio: 1 / 1;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    @media (max-width: 860px) {
+      .canvas-aspect-box {
+        max-width: min(440px, 54dvh);
+      }
+      .board-stage {
+        padding: 8px;
+      }
+    }
+
+    canvas#gomokuCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: pointer;
+      touch-action: manipulation;
+      border-radius: 14px;
+    }
+
+    /* 右側控制面板 */
+    .control-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 16px;
+      background: var(--bg-card);
+      border: 3px solid var(--ink-charcoal);
+      border-radius: var(--radius-sketch-lg);
+      box-shadow: 5px 6px 0 rgba(58, 58, 60, 0.16);
+    }
+
+    .panel-section-title {
+      font-size: 0.86rem;
+      font-weight: 800;
+      color: var(--ink-brown);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+
+    .free-turn-tag {
+      background: var(--accent-butter-light);
+      border: 1.5px solid var(--ink-brown);
+      border-radius: 10px;
+      padding: 1px 8px;
+      font-size: 0.78rem;
+      color: var(--ink-brown);
+    }
+
+    /* 雙陣營大切換按鈕 */
+    .faction-switcher-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .faction-btn {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 14px 10px;
+      border: 3px solid var(--ink-charcoal);
+      border-radius: var(--radius-sketch-md);
+      background: #F5F2EB;
+      color: var(--ink-charcoal);
+      font-family: var(--font-storybook);
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 3px 3px 0 var(--ink-charcoal);
+      transition: all 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+      opacity: 0.74;
+    }
+
+    .faction-btn:hover {
+      opacity: 0.94;
+      transform: translateY(-2px);
+    }
+
+    .faction-btn.active {
+      opacity: 1;
+      transform: scale(1.03);
+      background: var(--accent-butter-light);
+      border-color: var(--accent-crimson);
+      box-shadow: 0 0 0 4px rgba(246, 216, 140, 0.75), 4px 5px 0 var(--ink-charcoal);
+    }
+
+    .faction-active-badge {
+      display: none;
+      background: var(--accent-crimson);
+      color: #FFFDF8;
+      font-size: 0.74rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1.5px solid var(--ink-charcoal);
+      animation: gentleBounce 1.6s infinite ease-in-out;
+    }
+
+    .faction-btn.active .faction-active-badge {
+      display: inline-block;
+    }
+
+    @keyframes gentleBounce {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-2px); }
+    }
+
+    .faction-stone-preview {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      border: 2.5px solid var(--ink-charcoal);
+    }
+
+    .faction-stone-preview.black {
+      background: var(--charcoal-stone);
+      box-shadow: inset -4px -4px 0 rgba(255,255,255,0.2);
+    }
+
+    .faction-stone-preview.white {
+      background: var(--cream-stone);
+      box-shadow: inset -4px -4px 0 rgba(140,109,83,0.24);
+    }
+
+    .faction-name-text {
+      font-size: 0.95rem;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* 預覽提示與確認落子區 */
+    .preview-status-box {
+      background: var(--bg-tint-sage);
+      border: 2px dashed var(--ink-charcoal);
+      border-radius: var(--radius-sketch-sm);
+      padding: 10px 12px;
+      font-size: 0.9rem;
+      font-weight: 700;
+      text-align: center;
+      color: var(--ink-charcoal);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 44px;
+    }
+
+    .preview-status-box.has-target {
+      background: var(--accent-crimson-light);
+      border-style: solid;
+      border-color: var(--accent-crimson);
+      color: var(--accent-crimson);
+    }
+
+    .confirm-move-btn {
+      width: 100%;
+      padding: 15px 18px;
+      font-size: 1.12rem;
+      border-radius: var(--radius-pill);
+    }
+
+    .confirm-move-btn:not(:disabled) {
+      animation: pulseConfirm 1.8s infinite;
+    }
+
+    @keyframes pulseConfirm {
+      0%, 100% { box-shadow: 4px 4px 0 var(--ink-charcoal); }
+      50% { box-shadow: 4px 4px 0 var(--ink-charcoal), 0 0 0 5px rgba(200, 75, 75, 0.25); }
+    }
+
+    .secondary-actions-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .undo-btn, .reset-round-btn {
+      width: 100%;
+      background: var(--bg-tint-warm);
+      padding: 11px 12px;
+    }
+
+    /* ==========================================================================
+       五、頁面三：勝利結算全螢幕繪本視窗 & 確認對話框
+       ========================================================================== */
+    .overlay-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(58, 58, 60, 0.48);
+      backdrop-filter: blur(3px);
+      z-index: 50;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      animation: fadeInBackdrop 0.25s ease;
+    }
+
+    .overlay-backdrop.active {
+      display: flex;
+    }
+
+    .overlay-backdrop.peek-mode {
+      background: rgba(58, 58, 60, 0.12);
+      backdrop-filter: none;
+      align-items: flex-end;
+    }
+
+    @keyframes fadeInBackdrop {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    .victory-card {
+      width: 100%;
+      max-width: 480px;
+      padding: 26px 22px;
+      text-align: center;
+      background: var(--bg-card);
+      border: 3.5px solid var(--ink-charcoal);
+      border-radius: var(--radius-sketch-lg);
+      box-shadow: 8px 9px 0 var(--ink-charcoal);
+      animation: popVictory 0.38s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .overlay-backdrop.peek-mode .victory-card {
+      padding: 14px 18px;
+      max-width: 420px;
+      margin-bottom: 10px;
+    }
+
+    .overlay-backdrop.peek-mode .victory-hide-on-peek {
+      display: none;
+    }
+
+    @keyframes popVictory {
+      from { opacity: 0; transform: scale(0.84) rotate(-2deg); }
+      to { opacity: 1; transform: scale(1) rotate(0deg); }
+    }
+
+    .victory-crown {
+      font-size: 2.6rem;
+      line-height: 1;
+      margin-bottom: 6px;
+    }
+
+    .victory-title {
+      font-size: 1.65rem;
+      color: var(--accent-crimson);
+      margin: 4px 0 8px;
+    }
+
+    .victory-winner-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--accent-butter-light);
+      border: 2.5px solid var(--ink-charcoal);
+      border-radius: var(--radius-pill);
+      padding: 8px 18px;
+      font-size: 1.15rem;
+      font-weight: 800;
+      margin: 6px 0 14px;
+    }
+
+    .victory-stats-box {
+      background: var(--bg-tint-sage);
+      border: 2px dashed var(--ink-charcoal);
+      border-radius: var(--radius-sketch-md);
+      padding: 12px;
+      margin-bottom: 18px;
+      font-size: 0.95rem;
+      line-height: 1.6;
+    }
+
+    .victory-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    /* 自訂繪本風確認視窗（取代瀏覽器原生 confirm） */
+    .modal-card {
+      width: 100%;
+      max-width: 400px;
+      padding: 22px 20px;
+      text-align: center;
+      background: var(--bg-card);
+      border: 3px solid var(--ink-charcoal);
+      border-radius: var(--radius-sketch-lg);
+      box-shadow: 6px 7px 0 var(--ink-charcoal);
+      animation: popVictory 0.25s ease;
+    }
+
+    .modal-title {
+      font-size: 1.25rem;
+      margin: 0 0 10px;
+      color: var(--ink-charcoal);
+    }
+
+    .modal-desc {
+      font-size: 0.95rem;
+      color: var(--ink-brown);
+      line-height: 1.55;
+      margin: 0 0 18px;
+      font-weight: 600;
+    }
+
+    .modal-btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    /* 迷你提示訊息氣泡（Toast） */
+    .toast-bubble {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: var(--ink-charcoal);
+      color: #FFFDF8;
+      padding: 8px 18px;
+      border-radius: var(--radius-pill);
+      font-size: 0.88rem;
+      font-weight: 700;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 80;
+      transition: all 0.25s ease;
+    }
+
+    .toast-bubble.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <!-- 四角手繪蠟筆森林與星光塗鴉裝飾（純內嵌 SVG） -->
+  <svg class="corner-doodle corner-tl" viewBox="0 0 120 120" fill="none">
+    <path d="M12 88 C18 52, 34 32, 54 22 C44 46, 48 68, 62 84" stroke="#8BA888" stroke-width="4" stroke-linecap="round" fill="rgba(139,168,136,0.22)"/>
+    <path d="M36 96 C40 66, 56 46, 78 38 C68 58, 70 76, 82 92" stroke="#5E7D5B" stroke-width="3.5" stroke-linecap="round" fill="rgba(139,168,136,0.16)"/>
+    <path d="M84 22 L87 30 L95 31 L89 36 L91 44 L84 39 L77 44 L79 36 L73 31 L81 30 Z" fill="#F6D88C" stroke="#3A3A3C" stroke-width="2" stroke-linejoin="round"/>
+    <circle cx="24" cy="28" r="3.5" fill="#C84B4B"/>
+  </svg>
+  <svg class="corner-doodle corner-tr" viewBox="0 0 120 120" fill="none">
+    <path d="M14 82 C24 48, 42 28, 66 20 C54 44, 56 66, 70 82" stroke="#8BA888" stroke-width="4" stroke-linecap="round" fill="rgba(139,168,136,0.2)"/>
+    <path d="M88 26 L90 32 L96 33 L91 37 L93 43 L88 39 L83 43 L85 37 L80 33 L86 32 Z" fill="#F6D88C" stroke="#3A3A3C" stroke-width="2" stroke-linejoin="round"/>
+  </svg>
+  <svg class="corner-doodle corner-bl" viewBox="0 0 130 95" fill="none">
+    <path d="M8 86 Q34 54 64 84 Q88 60 116 86" stroke="#8BA888" stroke-width="4.5" stroke-linecap="round" fill="rgba(139,168,136,0.24)"/>
+    <circle cx="28" cy="64" r="5" fill="#C84B4B" stroke="#3A3A3C" stroke-width="1.8"/>
+    <circle cx="92" cy="68" r="4" fill="#F6D88C" stroke="#3A3A3C" stroke-width="1.8"/>
+  </svg>
+  <svg class="corner-doodle corner-br" viewBox="0 0 130 95" fill="none">
+    <path d="M8 86 Q38 52 70 84 Q94 62 118 86" stroke="#8BA888" stroke-width="4.5" stroke-linecap="round" fill="rgba(139,168,136,0.24)"/>
+    <circle cx="34" cy="66" r="4.5" fill="#F6D88C" stroke="#3A3A3C" stroke-width="1.8"/>
+  </svg>
+
+  <main class="storybook-frame">
+    <!-- ========================================================================
+         頁面一：開局取名頁 (Title & Team Setup Page)
+         ======================================================================== -->
+    <section id="page-setup" class="page-view active">
+      <div class="sketch-card setup-container">
+        <h1 class="cover-title">五子棋遊戲</h1>
+
+        <!-- 繪本封面插畫：炭灰小熊與奶霜兔兔 -->
+        <div class="cover-illustration" aria-hidden="true">
+          <svg width="240" height="86" viewBox="0 0 240 86" fill="none">
+            <!-- 左側：炭灰小熊 -->
+            <circle cx="48" cy="24" r="10" fill="#3A3A3C"/>
+            <circle cx="84" cy="24" r="10" fill="#3A3A3C"/>
+            <circle cx="66" cy="46" r="24" fill="#3A3A3C" stroke="#3A3A3C" stroke-width="2.5"/>
+            <ellipse cx="66" cy="51" rx="10" ry="7.5" fill="#EAE3D5"/>
+            <circle cx="58" cy="42" r="2.3" fill="#FFFDF8"/>
+            <circle cx="74" cy="42" r="2.3" fill="#FFFDF8"/>
+            <circle cx="66" cy="48" r="2.6" fill="#3A3A3C"/>
+            <circle cx="51" cy="50" r="3.5" fill="#C84B4B" opacity="0.75"/>
+            <circle cx="81" cy="50" r="3.5" fill="#C84B4B" opacity="0.75"/>
+
+            <!-- 中間：迷你棋盤與紅愛心 -->
+            <rect x="103" y="24" width="34" height="34" rx="7" fill="#F3E5C8" stroke="#3A3A3C" stroke-width="2.5"/>
+            <line x1="114" y1="24" x2="114" y2="58" stroke="#7A5C43" stroke-width="1.5"/>
+            <line x1="126" y1="24" x2="126" y2="58" stroke="#7A5C43" stroke-width="1.5"/>
+            <line x1="103" y1="35" x2="137" y2="35" stroke="#7A5C43" stroke-width="1.5"/>
+            <line x1="103" y1="47" x2="137" y2="47" stroke="#7A5C43" stroke-width="1.5"/>
+            <circle cx="114" cy="35" r="4.5" fill="#3A3A3C"/>
+            <circle cx="126" cy="47" r="4.5" fill="#FFFDF8" stroke="#3A3A3C" stroke-width="1.8"/>
+            <path d="M120 15 C117 11, 111 13, 114 18 L120 23 L126 18 C129 13, 123 11, 120 15 Z" fill="#C84B4B"/>
+
+            <!-- 右側：奶霜兔兔 -->
+            <ellipse cx="164" cy="18" rx="6.5" ry="16" transform="rotate(-10 164 18)" fill="#FFFDF8" stroke="#3A3A3C" stroke-width="2.5"/>
+            <ellipse cx="184" cy="18" rx="6.5" ry="16" transform="rotate(10 184 18)" fill="#FFFDF8" stroke="#3A3A3C" stroke-width="2.5"/>
+            <circle cx="174" cy="46" r="24" fill="#FFFDF8" stroke="#3A3A3C" stroke-width="2.5"/>
+            <circle cx="166" cy="43" r="2.4" fill="#3A3A3C"/>
+            <circle cx="182" cy="43" r="2.4" fill="#3A3A3C"/>
+            <path d="M171 49 Q174 52 177 49" stroke="#3A3A3C" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="159" cy="50" r="3.8" fill="#F29B9B" opacity="0.75"/>
+            <circle cx="189" cy="50" r="3.8" fill="#F29B9B" opacity="0.75"/>
+          </svg>
+        </div>
+
+        <!-- 雙陣營取名輸入區 -->
+        <div class="team-inputs-grid">
+          <div class="team-setup-box charcoal-box">
+            <label class="team-label" for="input-black-name">
+              <span class="stone-icon-sm black"></span>
+              <span>炭灰陣營（黑子）隊名</span>
+            </label>
+            <div class="input-with-dice">
+              <input id="input-black-name" class="sketch-input" type="text" maxlength="12" value="炭灰小熊隊" placeholder="輸入炭灰隊名..." />
+              <button type="button" class="sketch-btn dice-btn" id="dice-black-btn" title="隨機可愛隊名">🎲</button>
+            </div>
+          </div>
+
+          <div class="team-setup-box cream-box">
+            <label class="team-label" for="input-white-name">
+              <span class="stone-icon-sm white"></span>
+              <span>奶霜陣營（白子）隊名</span>
+            </label>
+            <div class="input-with-dice">
+              <input id="input-white-name" class="sketch-input" type="text" maxlength="12" value="奶霜兔兔隊" placeholder="輸入奶霜隊名..." />
+              <button type="button" class="sketch-btn dice-btn" id="dice-white-btn" title="隨機可愛隊名">🎲</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 規則簡介卡 -->
+        <div class="rules-note-card">
+          ✨ 輸入隊伍名字，把 <strong>5 顆棋子</strong> 連成一條線就贏囉！
+        </div>
+
+        <button type="button" id="btn-start-game" class="sketch-btn btn-primary-crimson start-adventure-btn">
+          🎮 開始玩吧！
+        </button>
+      </div>
+    </section>
+
+    <!-- ========================================================================
+         頁面二：遊戲對戰頁 (Game Arena Page)
+         ======================================================================== -->
+    <section id="page-game" class="page-view">
+      <div class="arena-wrapper">
+        <!-- 頂部狀態與工具列 -->
+        <header class="top-navbar">
+          <div class="nav-group">
+            <button type="button" id="btn-back-home" class="sketch-btn btn-ghost">
+              ← 返回首頁
+            </button>
+          </div>
+
+          <div class="scoreboard-pill" aria-live="polite">
+            <span class="score-team">
+              <span class="stone-icon-sm black"></span>
+              <span id="hud-black-name">炭灰小熊隊</span>
+              <span id="hud-black-score" class="score-num">0</span> 分
+            </span>
+            <span style="color: var(--ink-brown);">VS</span>
+            <span class="score-team">
+              <span class="stone-icon-sm white"></span>
+              <span id="hud-white-name">奶霜兔兔隊</span>
+              <span id="hud-white-score" class="score-num">0</span> 分
+            </span>
+            <span id="hud-round-label" class="round-badge">第 1 局</span>
+          </div>
+
+          <div class="nav-group">
+            <button type="button" id="btn-toggle-sound" class="sketch-btn btn-ghost" title="切換音效">
+              🔊
+            </button>
+          </div>
+        </header>
+
+        <!-- 主遊戲雙欄區 -->
+        <div class="arena-main-grid">
+          <!-- 左側：15x15 棋盤 -->
+          <div class="board-stage">
+            <div class="canvas-aspect-box">
+              <canvas id="gomokuCanvas"></canvas>
+            </div>
+          </div>
+
+          <!-- 右側：雙陣營手動切換與落子控制面板 -->
+          <aside class="control-panel">
+            <div>
+              <div class="panel-section-title">
+                <span>1. 選擇誰要下棋</span>
+              </div>
+              <div class="faction-switcher-grid">
+                <button type="button" id="btn-select-black" class="faction-btn active" data-faction="1">
+                  <span class="faction-active-badge">輪到這隊囉！</span>
+                  <span class="faction-stone-preview black"></span>
+                  <span id="ctrl-black-name" class="faction-name-text">炭灰小熊隊</span>
+                  <span style="font-size:0.78rem; color:var(--ink-brown);">黑棋</span>
+                </button>
+
+                <button type="button" id="btn-select-white" class="faction-btn" data-faction="2">
+                  <span class="faction-active-badge">輪到這隊囉！</span>
+                  <span class="faction-stone-preview white"></span>
+                  <span id="ctrl-white-name" class="faction-name-text">奶霜兔兔隊</span>
+                  <span style="font-size:0.78rem; color:var(--ink-brown);">白棋</span>
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <div class="panel-section-title">
+                <span>2. 選好位置再放棋子</span>
+                <span id="coord-badge" style="color: var(--accent-crimson);">還沒選位置</span>
+              </div>
+              <div id="preview-status-box" class="preview-status-box">
+                👆 點一下棋盤選位置，再按確認喔！
+              </div>
+            </div>
+
+            <button type="button" id="btn-confirm-move" class="sketch-btn btn-primary-crimson confirm-move-btn" disabled>
+              確認落子
+            </button>
+
+            <div class="secondary-actions-row">
+              <button type="button" id="btn-undo-move" class="sketch-btn undo-btn" disabled>
+                ↩️ 悔棋
+              </button>
+              <button type="button" id="btn-reset-round" class="sketch-btn reset-round-btn">
+                🔄 重新一局
+              </button>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================================
+         頁面三：勝利結算全螢幕繪本視窗 (Victory Screen)
+         ======================================================================== -->
+    <div id="victory-overlay" class="overlay-backdrop" role="dialog" aria-modal="true">
+      <div class="victory-card">
+        <div class="victory-crown victory-hide-on-peek">👑✨</div>
+        <h2 id="victory-headline" class="victory-title">太棒了！炭灰小熊隊 贏得這一局！</h2>
+        <div class="victory-winner-pill">
+          <span id="victory-winner-stone" class="stone-icon-sm black"></span>
+          <span id="victory-winner-name">炭灰小熊隊</span>
+          <span>+1 分！</span>
+        </div>
+
+        <div class="victory-stats-box victory-hide-on-peek">
+          <div>🏆 目前分數：<strong id="victory-score-summary">炭灰小熊隊 1 分 vs 奶霜兔兔隊 0 分</strong></div>
+        </div>
+
+        <div class="victory-actions">
+          <button type="button" id="btn-next-round" class="sketch-btn btn-primary-sage" style="font-size: 1.08rem; padding: 13px;">
+            🌱 再玩一局
+          </button>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+            <button type="button" id="btn-peek-board" class="sketch-btn btn-butter" style="font-size: 0.88rem;">
+              👀 看看棋盤
+            </button>
+            <button type="button" id="btn-victory-home" class="sketch-btn btn-ghost" style="font-size: 0.88rem;">
+              🏠 返回首頁
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========================================================================
+         繪本風確認對話框（返回首頁清空紀錄提示）
+         ======================================================================== -->
+    <div id="confirm-modal" class="overlay-backdrop" role="dialog" aria-modal="true">
+      <div class="modal-card">
+        <div style="font-size: 2rem; margin-bottom: 6px;">📒🍂</div>
+        <h3 class="modal-title">要回到首頁嗎？</h3>
+        <p class="modal-desc">
+          確定要回到首頁嗎？現在的分數和棋盤都會清空喔！
+        </p>
+        <div class="modal-btn-row">
+          <button type="button" id="btn-modal-cancel" class="sketch-btn">
+            取消
+          </button>
+          <button type="button" id="btn-modal-confirm" class="sketch-btn btn-primary-crimson">
+            確定返回
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 輕量提示氣泡 -->
+    <div id="toast-bubble" class="toast-bubble"></div>
+  </main>
+
+  <script>
+    /**
+     * ==========================================================================
+     * 自由五子棋 · 蠟筆繪本對戰 核心邏輯與音效引擎
+     * ==========================================================================
+     */
+    (function () {
+      "use strict";
+
+      /* ------------------------------------------------------------------------
+         1. Web Audio API 內建柔和繪本音效合成器（零外部音檔）
+         ------------------------------------------------------------------------ */
+      class StorybookSoundEngine {
+        constructor() {
+          this.ctx = null;
+          this.enabled = true;
+        }
+
+        ensureContext() {
+          if (!this.enabled) return null;
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) {
+              this.ctx = new AudioCtx();
+            }
+          }
+          if (this.ctx && this.ctx.state === "suspended") {
+            this.ctx.resume().catch(() => {});
+          }
+          return this.ctx;
+        }
+
+        // 選擇預覽點：輕柔的鉛筆點紙「嘀」聲
+        playPreviewTick() {
+          const ctx = this.ensureContext();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(620, now);
+          osc.frequency.exponentialRampToValueAtTime(840, now + 0.055);
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.07);
+        }
+
+        // 切換陣營按鈕：清脆的木塊/翻書頁雙音
+        playSwitchFaction(isBlack) {
+          const ctx = this.ensureContext();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "sine";
+          const baseFreq = isBlack ? 360 : 480;
+          osc.frequency.setValueAtTime(baseFreq, now);
+          osc.frequency.setValueAtTime(baseFreq * 1.25, now + 0.045);
+          gain.gain.setValueAtTime(0.11, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.12);
+        }
+
+        // 確認落子：溫潤的木質棋子「叩」聲
+        playPlaceStone(isBlack) {
+          const ctx = this.ensureContext();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+
+          // 主木質共鳴體
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "sine";
+          const startF = isBlack ? 260 : 320;
+          osc.frequency.setValueAtTime(startF, now);
+          osc.frequency.exponentialRampToValueAtTime(95, now + 0.09);
+
+          gain.gain.setValueAtTime(0.24, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.12);
+
+          // 輕微蠟筆摩擦高頻點綴
+          const clickOsc = ctx.createOscillator();
+          const clickGain = ctx.createGain();
+          clickOsc.type = "triangle";
+          clickOsc.frequency.setValueAtTime(1150, now);
+          clickOsc.frequency.exponentialRampToValueAtTime(420, now + 0.03);
+          clickGain.gain.setValueAtTime(0.08, now);
+          clickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+          clickOsc.connect(clickGain);
+          clickGain.connect(ctx.destination);
+          clickOsc.start(now);
+          clickOsc.stop(now + 0.04);
+        }
+
+        // 單步悔棋：輕快的倒帶滑音「咻」聲
+        playUndo() {
+          const ctx = this.ensureContext();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(540, now);
+          osc.frequency.exponentialRampToValueAtTime(240, now + 0.16);
+          gain.gain.setValueAtTime(0.12, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.18);
+        }
+
+        // 連五獲勝：溫暖明亮的繪本八音盒三和弦旋律
+        playVictory() {
+          const ctx = this.ensureContext();
+          if (!ctx) return;
+          const notes = [523.25, 659.25, 783.99, 987.77, 1046.50]; // C5 E5 G5 B5 C6
+          notes.forEach((freq, idx) => {
+            const start = ctx.currentTime + idx * 0.09;
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = "triangle";
+            osc.frequency.setValueAtTime(freq, start);
+            gain.gain.setValueAtTime(0.001, start);
+            gain.gain.linearRampToValueAtTime(0.15, start + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.001, start + 0.45);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(start);
+            osc.stop(start + 0.48);
+          });
+        }
+      }
+
+      const sound = new StorybookSoundEngine();
+
+      /* ------------------------------------------------------------------------
+         2. 遊戲全域狀態與常數定義
+         ------------------------------------------------------------------------ */
+      const BOARD_SIZE = 15;
+      const COL_LETTERS = "ABCDEFGHIJKLMNO".split("");
+      const BLACK = 1; // 炭灰陣營
+      const WHITE = 2; // 奶霜陣營
+
+      const CUTE_BLACK_NAMES = [
+        "炭灰小熊隊", "黑芝麻湯圓", "煤球小精靈", "可可布朗尼", "墨水小貓咪", "森林小刺蝟"
+      ];
+      const CUTE_WHITE_NAMES = [
+        "奶霜兔兔隊", "棉花糖雲朵", "香草冰淇淋", "白玉小糰子", "珍珠奶茶隊", "蒲公英精靈"
+      ];
+
+      const state = {
+        blackName: "炭灰小熊隊",
+        whiteName: "奶霜兔兔隊",
+        blackScore: 0,
+        whiteScore: 0,
+        round: 1,
+        currentFaction: BLACK, // 當前手動選擇的落子陣營（1=黑, 2=白）
+        board: Array.from({ length: BOARD_SIZE }, () => Array(BOARD_SIZE).fill(0)),
+        history: [], // [{ r, c, faction }]
+        previewPos: null, // { r, c } | null
+        winningLine: null, // [{ r, c }, ...] | null
+        isGameOver: false,
+        animPhase: 0
+      };
+
+      /* ------------------------------------------------------------------------
+         3. DOM 元素快取
+         ------------------------------------------------------------------------ */
+      const dom = {
+        pageSetup: document.getElementById("page-setup"),
+        pageGame: document.getElementById("page-game"),
+        inputBlackName: document.getElementById("input-black-name"),
+        inputWhiteName: document.getElementById("input-white-name"),
+        diceBlackBtn: document.getElementById("dice-black-btn"),
+        diceWhiteBtn: document.getElementById("dice-white-btn"),
+        btnStartGame: document.getElementById("btn-start-game"),
+
+        btnBackHome: document.getElementById("btn-back-home"),
+        btnToggleSound: document.getElementById("btn-toggle-sound"),
+
+        hudBlackName: document.getElementById("hud-black-name"),
+        hudBlackScore: document.getElementById("hud-black-score"),
+        hudWhiteName: document.getElementById("hud-white-name"),
+        hudWhiteScore: document.getElementById("hud-white-score"),
+        hudRoundLabel: document.getElementById("hud-round-label"),
+
+        canvas: document.getElementById("gomokuCanvas"),
+        btnSelectBlack: document.getElementById("btn-select-black"),
+        btnSelectWhite: document.getElementById("btn-select-white"),
+        ctrlBlackName: document.getElementById("ctrl-black-name"),
+        ctrlWhiteName: document.getElementById("ctrl-white-name"),
+
+        coordBadge: document.getElementById("coord-badge"),
+        previewStatusBox: document.getElementById("preview-status-box"),
+        btnConfirmMove: document.getElementById("btn-confirm-move"),
+        btnUndoMove: document.getElementById("btn-undo-move"),
+        btnResetRound: document.getElementById("btn-reset-round"),
+
+        victoryOverlay: document.getElementById("victory-overlay"),
+        victoryHeadline: document.getElementById("victory-headline"),
+        victoryWinnerStone: document.getElementById("victory-winner-stone"),
+        victoryWinnerName: document.getElementById("victory-winner-name"),
+        victoryScoreSummary: document.getElementById("victory-score-summary"),
+        btnNextRound: document.getElementById("btn-next-round"),
+        btnPeekBoard: document.getElementById("btn-peek-board"),
+        btnVictoryHome: document.getElementById("btn-victory-home"),
+
+        confirmModal: document.getElementById("confirm-modal"),
+        btnModalCancel: document.getElementById("btn-modal-cancel"),
+        btnModalConfirm: document.getElementById("btn-modal-confirm"),
+
+        toastBubble: document.getElementById("toast-bubble")
+      };
+
+      const ctx = dom.canvas.getContext("2d");
+
+      /* ------------------------------------------------------------------------
+         4. 輔助功能（提示訊息、座標轉換、離線預渲染水彩底紋）
+         ------------------------------------------------------------------------ */
+      let toastTimer = null;
+      function showToast(msg) {
+        dom.toastBubble.textContent = msg;
+        dom.toastBubble.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          dom.toastBubble.classList.remove("show");
+        }, 2200);
+      }
+
+      function formatCoord(r, c) {
+        return `${COL_LETTERS[c]}${BOARD_SIZE - r}`;
+      }
+
+      // 產生固定隨機種子，讓手繪蠟筆線條抖動穩定不閃爍
+      function seededNoise(seed) {
+        const x = Math.sin(seed * 12.9898 + 78.233) * 43758.5453;
+        return x - Math.floor(x);
+      }
+
+      /* ------------------------------------------------------------------------
+         5. HTML5 Canvas 蠟筆繪本棋盤與棋子繪製引擎
+         ------------------------------------------------------------------------ */
+      let boardMetrics = {
+        size: 500,
+        padding: 32,
+        cellSize: 31
+      };
+
+      function resizeCanvas() {
+        const parent = dom.canvas.parentElement;
+        if (!parent) return;
+        const rect = parent.getBoundingClientRect();
+        const cssSize = Math.max(260, Math.floor(Math.min(rect.width, rect.height)));
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        dom.canvas.width = cssSize * dpr;
+        dom.canvas.height = cssSize * dpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        const padding = Math.max(24, Math.round(cssSize * 0.068));
+        const cellSize = (cssSize - padding * 2) / (BOARD_SIZE - 1);
+        boardMetrics = { size: cssSize, padding, cellSize };
+      }
+
+      // 繪製手繪蠟筆線段
+      function drawCrayonLine(x1, y1, x2, y2, color, width, seedBase) {
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.lineCap = "round";
+
+        // 主筆觸
+        ctx.lineWidth = width;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        const steps = 6;
+        for (let i = 1; i <= steps; i++) {
+          const t = i / steps;
+          const jitter = (seededNoise(seedBase + i) - 0.5) * 0.9;
+          const px = x1 + (x2 - x1) * t + (y1 === y2 ? 0 : jitter);
+          const py = y1 + (y2 - y1) * t + (x1 === x2 ? 0 : jitter);
+          ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+
+        // 蠟筆顆粒副筆觸
+        ctx.globalAlpha = 0.35;
+        ctx.lineWidth = width * 0.6;
+        ctx.beginPath();
+        ctx.moveTo(x1 + 0.5, y1 + 0.5);
+        ctx.lineTo(x2 - 0.5, y2 - 0.5);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 繪製手繪蠟筆棋子（炭灰黑子 / 奶霜白子）
+      function drawCrayonStone(cx, cy, radius, faction, alpha = 1, seed = 1) {
+        ctx.save();
+        ctx.globalAlpha = alpha;
+
+        // 紙雕柔和投影
+        ctx.beginPath();
+        ctx.arc(cx + 2.2, cy + 2.8, radius * 0.96, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(58, 58, 60, 0.22)";
+        ctx.fill();
+
+        // 不規則手繪圓形路徑
+        const buildWobblyCircle = (rScale, offsetAngle = 0) => {
+          ctx.beginPath();
+          const pts = 18;
+          for (let i = 0; i <= pts; i++) {
+            const angle = (i / pts) * Math.PI * 2 + offsetAngle;
+            const wobble = 1 + (seededNoise(seed * 31 + i) - 0.5) * 0.065;
+            const r = radius * rScale * wobble;
+            const px = cx + Math.cos(angle) * r;
+            const py = cy + Math.sin(angle) * r;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+        };
+
+        if (faction === BLACK) {
+          // 炭灰蠟筆底色
+          buildWobblyCircle(0.98);
+          ctx.fillStyle = "#3A3A3C";
+          ctx.fill();
+
+          // 蠟筆斜線排線高光（左上方溫暖高光筆觸）
+          ctx.save();
+          ctx.clip();
+          ctx.strokeStyle = "rgba(255, 253, 248, 0.22)";
+          ctx.lineWidth = Math.max(1.5, radius * 0.12);
+          ctx.lineCap = "round";
+          for (let k = -2; k <= 1; k++) {
+            ctx.beginPath();
+            ctx.moveTo(cx - radius * 0.65 + k * radius * 0.24, cy - radius * 0.25);
+            ctx.lineTo(cx - radius * 0.15 + k * radius * 0.24, cy - radius * 0.72);
+            ctx.stroke();
+          }
+          ctx.restore();
+
+          // 炭灰外描邊
+          buildWobblyCircle(0.98, 0.2);
+          ctx.strokeStyle = "#262628";
+          ctx.lineWidth = 2.1;
+          ctx.stroke();
+        } else {
+          // 奶霜蠟筆底色
+          buildWobblyCircle(0.98);
+          ctx.fillStyle = "#FFFDF8";
+          ctx.fill();
+
+          // 右下方暖棕/淡腮紅蠟筆陰影排線
+          ctx.save();
+          ctx.clip();
+          ctx.strokeStyle = "rgba(186, 154, 122, 0.28)";
+          ctx.lineWidth = Math.max(1.6, radius * 0.13);
+          ctx.lineCap = "round";
+          for (let k = -1; k <= 2; k++) {
+            ctx.beginPath();
+            ctx.moveTo(cx + radius * 0.1 + k * radius * 0.22, cy + radius * 0.68);
+            ctx.lineTo(cx + radius * 0.68 + k * radius * 0.22, cy + radius * 0.12);
+            ctx.stroke();
+          }
+          ctx.restore();
+
+          // 炭灰手繪外描邊
+          buildWobblyCircle(0.98, 0.2);
+          ctx.strokeStyle = "#3A3A3C";
+          ctx.lineWidth = 2.2;
+          ctx.stroke();
+        }
+
+        ctx.restore();
+      }
+
+      // 繪製最後一手中央的可愛緋紅小愛心標記
+      function drawLastMoveHeart(cx, cy, size) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        const s = size * 0.34;
+        ctx.beginPath();
+        ctx.moveTo(0, s * 0.75);
+        ctx.bezierCurveTo(-s * 1.3, -s * 0.1, -s * 0.7, -s * 1.05, 0, -s * 0.35);
+        ctx.bezierCurveTo(s * 0.7, -s * 1.05, s * 1.3, -s * 0.1, 0, s * 0.75);
+        ctx.fillStyle = "#C84B4B";
+        ctx.fill();
+        ctx.strokeStyle = "#FFFDF8";
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 主渲染循環
+      function renderBoard(timestamp) {
+        state.animPhase = (timestamp || 0) * 0.004;
+        const { size, padding, cellSize } = boardMetrics;
+
+        ctx.clearRect(0, 0, size, size);
+
+        // 1. 棋盤溫暖淺木水彩底色
+        const bgGrad = ctx.createLinearGradient(0, 0, size, size);
+        bgGrad.addColorStop(0, "#F6E9D2");
+        bgGrad.addColorStop(0.55, "#F2DFC1");
+        bgGrad.addColorStop(1, "#EAD4B2");
+        ctx.fillStyle = bgGrad;
+        ctx.beginPath();
+        ctx.roundRect(2, 2, size - 4, size - 4, 14);
+        ctx.fill();
+
+        // 鼠尾草水彩暈染點綴
+        const sageWash = ctx.createRadialGradient(size * 0.22, size * 0.25, 10, size * 0.22, size * 0.25, size * 0.45);
+        sageWash.addColorStop(0, "rgba(139, 168, 136, 0.16)");
+        sageWash.addColorStop(1, "rgba(139, 168, 136, 0)");
+        ctx.fillStyle = sageWash;
+        ctx.fillRect(0, 0, size, size);
+
+        // 2. 棋盤手繪外框
+        ctx.strokeStyle = "#3A3A3C";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.roundRect(4, 4, size - 8, size - 8, 12);
+        ctx.stroke();
+
+        // 3. 繪製 15x15 蠟筆格線與座標
+        ctx.font = `700 ${Math.max(9, Math.round(cellSize * 0.34))}px "PingFang TC", "Microsoft JhengHei", sans-serif`;
+        ctx.fillStyle = "#7A5C43";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+
+        for (let i = 0; i < BOARD_SIZE; i++) {
+          const pos = padding + i * cellSize;
+          const endPos = padding + (BOARD_SIZE - 1) * cellSize;
+
+          // 橫線與直線
+          drawCrayonLine(padding, pos, endPos, pos, "rgba(92, 68, 48, 0.72)", 1.45, i * 17 + 3);
+          drawCrayonLine(pos, padding, pos, endPos, "rgba(92, 68, 48, 0.72)", 1.45, i * 29 + 7);
+
+          // 上下英文座標 / 左右數字座標
+          ctx.fillText(COL_LETTERS[i], pos, padding * 0.46);
+          ctx.fillText(String(BOARD_SIZE - i), padding * 0.44, pos);
+        }
+
+        // 4. 繪製星位（天元與四角星位：3, 7, 11）
+        const starCoords = [3, 7, 11];
+        starCoords.forEach((sr) => {
+          starCoords.forEach((sc) => {
+            const sx = padding + sc * cellSize;
+            const sy = padding + sr * cellSize;
+            ctx.beginPath();
+            ctx.arc(sx, sy, Math.max(3, cellSize * 0.11), 0, Math.PI * 2);
+            ctx.fillStyle = "#5C4430";
+            ctx.fill();
+          });
+        });
+
+        // 5. 繪製所有已落下的棋子
+        const stoneRadius = cellSize * 0.43;
+        for (let r = 0; r < BOARD_SIZE; r++) {
+          for (let c = 0; c < BOARD_SIZE; c++) {
+            const val = state.board[r][c];
+            if (val !== 0) {
+              const cx = padding + c * cellSize;
+              const cy = padding + r * cellSize;
+              drawCrayonStone(cx, cy, stoneRadius, val, 1, r * BOARD_SIZE + c + 1);
+            }
+          }
+        }
+
+        // 6. 標記最後一手的緋紅愛心
+        if (state.history.length > 0) {
+          const last = state.history[state.history.length - 1];
+          const lx = padding + last.c * cellSize;
+          const ly = padding + last.r * cellSize;
+          drawLastMoveHeart(lx, ly, stoneRadius);
+        }
+
+        // 7. 繪製預覽棋子與呼吸虛線蠟筆瞄準框
+        if (state.previewPos && !state.isGameOver) {
+          const { r, c } = state.previewPos;
+          const px = padding + c * cellSize;
+          const py = padding + r * cellSize;
+          const pulse = 0.55 + Math.sin(state.animPhase * 1.4) * 0.2;
+
+          // 半透明預覽棋子（即時反映目前選中的陣營顏色）
+          drawCrayonStone(px, py, stoneRadius * 0.96, state.currentFaction, pulse, 999);
+
+          // 虛線蠟筆瞄準框
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.rotate(Math.sin(state.animPhase * 0.6) * 0.08);
+          ctx.strokeStyle = "#C84B4B";
+          ctx.lineWidth = 2.4;
+          ctx.setLineDash([5, 4]);
+          const boxHalf = cellSize * 0.48;
+          ctx.strokeRect(-boxHalf, -boxHalf, boxHalf * 2, boxHalf * 2);
+          ctx.restore();
+        }
+
+        // 8. 若已分出勝負，繪製緋紅色粗蠟筆連線
+        if (state.winningLine && state.winningLine.length >= 5) {
+          const first = state.winningLine[0];
+          const last = state.winningLine[state.winningLine.length - 1];
+          const x1 = padding + first.c * cellSize;
+          const y1 = padding + first.r * cellSize;
+          const x2 = padding + last.c * cellSize;
+          const y2 = padding + last.r * cellSize;
+
+          ctx.save();
+          ctx.strokeStyle = "rgba(200, 75, 75, 0.35)";
+          ctx.lineWidth = cellSize * 0.45;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+
+          drawCrayonLine(x1, y1, x2, y2, "#C84B4B", Math.max(4.5, cellSize * 0.16), 777);
+
+          // 獲勝棋子外圈星光環
+          state.winningLine.forEach((pt, idx) => {
+            const wx = padding + pt.c * cellSize;
+            const wy = padding + pt.r * cellSize;
+            ctx.beginPath();
+            ctx.arc(wx, wy, stoneRadius * (1.06 + Math.sin(state.animPhase * 2 + idx) * 0.05), 0, Math.PI * 2);
+            ctx.strokeStyle = "#F6D88C";
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+          });
+          ctx.restore();
+        }
+
+        requestAnimationFrame(renderBoard);
+      }
+
+      /* ------------------------------------------------------------------------
+         6. 勝負判定演算法（橫、直、左斜、右斜，連成 >= 5 顆即獲勝）
+         ------------------------------------------------------------------------ */
+      function checkWin(r, c, faction) {
+        const directions = [
+          [0, 1],  // 橫向
+          [1, 0],  // 直向
+          [1, 1],  // 右下斜向
+          [1, -1]  // 左下斜向
+        ];
+
+        for (const [dr, dc] of directions) {
+          const line = [{ r, c }];
+
+          // 正向延伸
+          let nr = r + dr;
+          let nc = c + dc;
+          while (
+            nr >= 0 && nr < BOARD_SIZE &&
+            nc >= 0 && nc < BOARD_SIZE &&
+            state.board[nr][nc] === faction
+          ) {
+            line.push({ r: nr, c: nc });
+            nr += dr;
+            nc += dc;
+          }
+
+          // 反向延伸
+          nr = r - dr;
+          nc = c - dc;
+          while (
+            nr >= 0 && nr < BOARD_SIZE &&
+            nc >= 0 && nc < BOARD_SIZE &&
+            state.board[nr][nc] === faction
+          ) {
+            line.unshift({ r: nr, c: nc });
+            nr -= dr;
+            nc -= dc;
+          }
+
+          // 五顆以上（>= 5）皆直接獲勝
+          if (line.length >= 5) {
+            return line;
+          }
+        }
+        return null;
+      }
+
+      /* ------------------------------------------------------------------------
+         7. UI 狀態同步與遊戲互動控制
+         ------------------------------------------------------------------------ */
+      function syncUI() {
+        // 更新計分板與隊名
+        dom.hudBlackName.textContent = state.blackName;
+        dom.hudWhiteName.textContent = state.whiteName;
+        dom.hudBlackScore.textContent = state.blackScore;
+        dom.hudWhiteScore.textContent = state.whiteScore;
+        dom.hudRoundLabel.textContent = `第 ${state.round} 局`;
+
+        dom.ctrlBlackName.textContent = state.blackName;
+        dom.ctrlWhiteName.textContent = state.whiteName;
+
+        // 更新雙陣營切換按鈕狀態
+        if (state.currentFaction === BLACK) {
+          dom.btnSelectBlack.classList.add("active");
+          dom.btnSelectWhite.classList.remove("active");
+        } else {
+          dom.btnSelectWhite.classList.add("active");
+          dom.btnSelectBlack.classList.remove("active");
+        }
+
+        // 更新預覽狀態與確認落子按鈕
+        const activeTeamName = state.currentFaction === BLACK ? state.blackName : state.whiteName;
+        if (state.previewPos && !state.isGameOver) {
+          const coordText = formatCoord(state.previewPos.r, state.previewPos.c);
+          dom.coordBadge.textContent = `位置：${coordText}`;
+          dom.previewStatusBox.classList.add("has-target");
+          dom.previewStatusBox.innerHTML = `🎯 <strong>${activeTeamName}</strong> 選好了 <strong>${coordText}</strong>`;
+          dom.btnConfirmMove.disabled = false;
+          dom.btnConfirmMove.textContent = `確認落子 ✓ (${coordText})`;
+        } else {
+          dom.coordBadge.textContent = "還沒選位置";
+          dom.previewStatusBox.classList.remove("has-target");
+          dom.previewStatusBox.innerHTML = `👆 點一下棋盤選位置，再按確認喔！`;
+          dom.btnConfirmMove.disabled = true;
+          dom.btnConfirmMove.textContent = "確認落子";
+        }
+
+        // 更新悔棋按鈕
+        dom.btnUndoMove.disabled = state.history.length === 0 || state.isGameOver;
+      }
+
+      // 切換頁面（頁面一 <-> 頁面二）
+      function switchPage(targetPage) {
+        dom.pageSetup.classList.remove("active");
+        dom.pageGame.classList.remove("active");
+        targetPage.classList.add("active");
+        if (targetPage === dom.pageGame) {
+          setTimeout(resizeCanvas, 20);
+        }
+      }
+
+      // 重置單局棋盤（保留隊名與累計分數）
+      function resetRoundBoard() {
+        state.board = Array.from({ length: BOARD_SIZE }, () => Array(BOARD_SIZE).fill(0));
+        state.history = [];
+        state.previewPos = null;
+        state.winningLine = null;
+        state.isGameOver = false;
+        dom.victoryOverlay.classList.remove("active", "peek-mode");
+        syncUI();
+      }
+
+      // 完全重置所有紀錄並回到頁面一
+      function resetAllAndGoHome() {
+        state.blackScore = 0;
+        state.whiteScore = 0;
+        state.round = 1;
+        state.currentFaction = BLACK;
+        resetRoundBoard();
+        dom.confirmModal.classList.remove("active");
+        dom.victoryOverlay.classList.remove("active", "peek-mode");
+        switchPage(dom.pageSetup);
+        showToast("已清空對戰紀錄並回到首頁");
+      }
+
+      // 處理棋盤點擊/觸控選擇預覽點
+      function handleBoardPointer(clientX, clientY) {
+        if (state.isGameOver) return;
+        const rect = dom.canvas.getBoundingClientRect();
+        const scaleX = boardMetrics.size / rect.width;
+        const scaleY = boardMetrics.size / rect.height;
+        const x = (clientX - rect.left) * scaleX;
+        const y = (clientY - rect.top) * scaleY;
+
+        const { padding, cellSize } = boardMetrics;
+        const c = Math.round((x - padding) / cellSize);
+        const r = Math.round((y - padding) / cellSize);
+
+        if (r < 0 || r >= BOARD_SIZE || c < 0 || c >= BOARD_SIZE) return;
+
+        // 檢查點擊距離是否靠近交叉點
+        const targetX = padding + c * cellSize;
+        const targetY = padding + r * cellSize;
+        const dist = Math.hypot(x - targetX, y - targetY);
+        if (dist > cellSize * 0.48) return;
+
+        // 若該位置已有棋子，給出柔和提示
+        if (state.board[r][c] !== 0) {
+          showToast("這裡已經有棋子囉，請選其他空位！");
+          return;
+        }
+
+        state.previewPos = { r, c };
+        sound.playPreviewTick();
+        syncUI();
+      }
+
+      // 確認落子動作
+      function confirmPlacement() {
+        if (!state.previewPos || state.isGameOver) return;
+        const { r, c } = state.previewPos;
+        if (state.board[r][c] !== 0) return;
+
+        const faction = state.currentFaction;
+        state.board[r][c] = faction;
+        state.history.push({ r, c, faction });
+        state.previewPos = null;
+
+        sound.playPlaceStone(faction === BLACK);
+
+        // 檢查是否達成五子（含以上）連線
+        const winLine = checkWin(r, c, faction);
+        if (winLine) {
+          state.winningLine = winLine;
+          state.isGameOver = true;
+
+          if (faction === BLACK) {
+            state.blackScore += 1;
+          } else {
+            state.whiteScore += 1;
+          }
+
+          syncUI();
+          sound.playVictory();
+          openVictoryScreen(faction, winLine.length);
+          return;
+        }
+
+        // 注意：依照需求，落子後「不會自動切換陣營」，保持目前陣營方便連下多手！
+        syncUI();
+      }
+
+      // 單步悔棋動作
+      function undoLastMove() {
+        if (state.history.length === 0 || state.isGameOver) return;
+        const last = state.history.pop();
+        state.board[last.r][last.c] = 0;
+        // 自動將陣營切回被撤回的那一子，方便重新選擇位置
+        state.currentFaction = last.faction;
+        state.previewPos = null;
+        sound.playUndo();
+        syncUI();
+        showToast(`已撤回 ${formatCoord(last.r, last.c)} 的棋子`);
+      }
+
+      // 顯示勝利畫面
+      function openVictoryScreen(winnerFaction, lineLength) {
+        const winnerName = winnerFaction === BLACK ? state.blackName : state.whiteName;
+        dom.victoryHeadline.textContent = `太棒了！${winnerName} 贏得這一局！`;
+        dom.victoryWinnerStone.className = `stone-icon-sm ${winnerFaction === BLACK ? "black" : "white"}`;
+        dom.victoryWinnerName.textContent = winnerName;
+        dom.victoryScoreSummary.textContent = `${state.blackName} ${state.blackScore} 分 vs ${state.whiteName} ${state.whiteScore} 分`;
+
+        dom.victoryOverlay.classList.remove("peek-mode");
+        dom.btnPeekBoard.textContent = "👀 看看棋盤";
+        dom.victoryOverlay.classList.add("active");
+      }
+
+      /* ------------------------------------------------------------------------
+         8. 事件監聽綁定
+         ------------------------------------------------------------------------ */
+      // 隨機隊名骰子
+      dom.diceBlackBtn.addEventListener("click", () => {
+        const current = dom.inputBlackName.value.trim();
+        const candidates = CUTE_BLACK_NAMES.filter((n) => n !== current);
+        dom.inputBlackName.value = candidates[Math.floor(Math.random() * candidates.length)];
+        sound.playPreviewTick();
+      });
+
+      dom.diceWhiteBtn.addEventListener("click", () => {
+        const current = dom.inputWhiteName.value.trim();
+        const candidates = CUTE_WHITE_NAMES.filter((n) => n !== current);
+        dom.inputWhiteName.value = candidates[Math.floor(Math.random() * candidates.length)];
+        sound.playPreviewTick();
+      });
+
+      // 頁面一 -> 開始冒險對戰
+      dom.btnStartGame.addEventListener("click", () => {
+        const bName = dom.inputBlackName.value.trim() || "炭灰小熊隊";
+        const wName = dom.inputWhiteName.value.trim() || "奶霜兔兔隊";
+        state.blackName = bName;
+        state.whiteName = wName;
+        state.blackScore = 0;
+        state.whiteScore = 0;
+        state.round = 1;
+        state.currentFaction = BLACK;
+
+        resetRoundBoard();
+        sound.playSwitchFaction(true);
+        switchPage(dom.pageGame);
+      });
+
+      // 雙陣營大按鈕手動切換
+      dom.btnSelectBlack.addEventListener("click", () => {
+        if (state.isGameOver) return;
+        if (state.currentFaction !== BLACK) {
+          state.currentFaction = BLACK;
+          sound.playSwitchFaction(true);
+          syncUI();
+        }
+      });
+
+      dom.btnSelectWhite.addEventListener("click", () => {
+        if (state.isGameOver) return;
+        if (state.currentFaction !== WHITE) {
+          state.currentFaction = WHITE;
+          sound.playSwitchFaction(false);
+          syncUI();
+        }
+      });
+
+      // 棋盤點擊/觸控預覽
+      dom.canvas.addEventListener("click", (e) => {
+        handleBoardPointer(e.clientX, e.clientY);
+      });
+
+      // 確認落子與悔棋按鈕
+      dom.btnConfirmMove.addEventListener("click", confirmPlacement);
+      dom.btnUndoMove.addEventListener("click", undoLastMove);
+
+      // 鍵盤 Enter 快速確認落子
+      window.addEventListener("keydown", (e) => {
+        if (!dom.pageGame.classList.contains("active")) return;
+        if (dom.confirmModal.classList.contains("active") || dom.victoryOverlay.classList.contains("active")) return;
+        if (e.key === "Enter" && state.previewPos && !state.isGameOver) {
+          e.preventDefault();
+          confirmPlacement();
+        }
+      });
+
+      // 確認落子、悔棋與重新一局按鈕
+      dom.btnConfirmMove.addEventListener("click", confirmPlacement);
+      dom.btnUndoMove.addEventListener("click", undoLastMove);
+      dom.btnResetRound.addEventListener("click", () => {
+        resetRoundBoard();
+        sound.playUndo();
+        showToast("棋盤已清空，重新開始這一局囉！");
+      });
+
+      // 鍵盤 Enter 快速確認落子
+      window.addEventListener("keydown", (e) => {
+        if (!dom.pageGame.classList.contains("active")) return;
+        if (dom.confirmModal.classList.contains("active") || dom.victoryOverlay.classList.contains("active")) return;
+        if (e.key === "Enter" && state.previewPos && !state.isGameOver) {
+          e.preventDefault();
+          confirmPlacement();
+        }
+      });
+
+      // 音效開關
+      dom.btnToggleSound.addEventListener("click", () => {
+        sound.enabled = !sound.enabled;
+        dom.btnToggleSound.textContent = sound.enabled ? "🔊" : "🔇";
+        if (sound.enabled) sound.playPreviewTick();
+      });
+
+      // 返回首頁確認對話框流程
+      dom.btnBackHome.addEventListener("click", () => {
+        sound.playPreviewTick();
+        dom.confirmModal.classList.add("active");
+      });
+
+      dom.btnVictoryHome.addEventListener("click", () => {
+        sound.playPreviewTick();
+        dom.confirmModal.classList.add("active");
+      });
+
+      dom.btnModalCancel.addEventListener("click", () => {
+        sound.playPreviewTick();
+        dom.confirmModal.classList.remove("active");
+      });
+
+      dom.btnModalConfirm.addEventListener("click", () => {
+        sound.playUndo();
+        resetAllAndGoHome();
+      });
+
+      // 勝利畫面：繼續下一局
+      dom.btnNextRound.addEventListener("click", () => {
+        state.round += 1;
+        resetRoundBoard();
+        sound.playSwitchFaction(state.currentFaction === BLACK);
+        showToast(`第 ${state.round} 局開始！`);
+      });
+
+      // 勝利畫面：收合卡片偷看獲勝棋盤
+      dom.btnPeekBoard.addEventListener("click", () => {
+        const isPeeking = dom.victoryOverlay.classList.toggle("peek-mode");
+        dom.btnPeekBoard.textContent = isPeeking ? "📋 回到結算畫面" : "👀 看看棋盤";
+      });
+
+      // 視窗縮放自適應重繪
+      window.addEventListener("resize", resizeCanvas);
+
+      // 初始化啟動
+      window.onload = function () {
+        resizeCanvas();
+        syncUI();
+        requestAnimationFrame(renderBoard);
+      };
+    })();
+  </script>
+</body>
+</html>
